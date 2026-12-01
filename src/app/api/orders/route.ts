@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { collection } from "@/data/collection";
 import { clientIp } from "@/lib/staff/guard";
+import { sendPush } from "@/lib/staff/push";
 import { clean, loadDb, loadSettings, loadStock, newId, saveDb, soldOutLines, tooMany, validEmail, type Order, type OrderLine } from "@/lib/staff/store";
 
 export const dynamic = "force-dynamic";
@@ -55,5 +56,10 @@ export async function POST(req: Request) {
   const db = await loadDb();
   db.orders.unshift(order);
   await saveDb(db);
+  await sendPush({
+    title: `Nouvelle commande · ${order.id}`,
+    body: `${name} · ${order.total.toFixed(2).replace(".", ",")} € · à payer par e-mail`,
+    tag: order.id,
+  });
   return NextResponse.json({ ok: true, id: order.id, total: order.total });
 }

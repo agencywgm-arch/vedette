@@ -1,0 +1,14 @@
+{
+  "name": "Vedette Staff",
+  "short_name": "Vedette Staff",
+  "description": "Commandes, retours et assistance Vedette.",
+  "start_url": "/staff",
+  "scope": "/staff/",
+  "display": "standalone",
+  "background_color": "#0a0a0c",
+  "theme_color": "#0a0a0c",
+  "icons": [
+    { "src": "/staff-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/staff-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

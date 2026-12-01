@@ -154,7 +154,7 @@ function seed(): Db {
 const g = globalThis as unknown as { __staffDb?: Db; __kv?: Record<string, unknown> };
 
 /** Small standalone values (stock, settings) live on their own keys, so editing one never rewrites the orders. */
-async function readKey<T>(key: string, fallback: T): Promise<T> {
+export async function readKey<T>(key: string, fallback: T): Promise<T> {
   if (pgUrl()) {
     const sql = await pg();
     const rows = (await sql`SELECT value FROM vedette_kv WHERE key = ${key}`) as { value: T }[];
@@ -172,7 +172,7 @@ async function readKey<T>(key: string, fallback: T): Promise<T> {
   return ((g.__kv ??= {})[key] as T | undefined) ?? fallback;
 }
 
-async function writeKey(key: string, value: unknown): Promise<void> {
+export async function writeKey(key: string, value: unknown): Promise<void> {
   if (pgUrl()) {
     const sql = await pg();
     await sql`INSERT INTO vedette_kv (key, value) VALUES (${key}, ${JSON.stringify(value)}::jsonb)

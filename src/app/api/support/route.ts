@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { clientIp } from "@/lib/staff/guard";
+import { sendPush } from "@/lib/staff/push";
 import { clean, loadDb, newId, saveDb, tooMany, validEmail, type Ticket } from "@/lib/staff/store";
 
 export const dynamic = "force-dynamic";
@@ -30,5 +31,6 @@ export async function POST(req: Request) {
   const db = await loadDb();
   db.tickets.unshift(t);
   await saveDb(db);
+  await sendPush({ title: `Nouveau message · ${t.id}`, body: `${name} · ${subject}`, tag: t.id });
   return NextResponse.json({ ok: true, id: t.id });
 }

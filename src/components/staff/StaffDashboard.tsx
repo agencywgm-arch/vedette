@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { collection, thumbFor } from "@/data/collection";
+import PushSettings from "./PushSettings";
 import { CARRIERS, SHIP_LABEL, carrierName, trackingUrl } from "@/lib/shipping";
 import type { Db, Order, ReturnRequest, Ticket } from "@/lib/staff/store";
 
@@ -232,7 +233,12 @@ export default function StaffDashboard() {
       {tab === "stock" && (
         <StockPanel query={q} soldOut={soldOut} onChange={saveStock} />
       )}
-      {tab === "settings" && <SettingsPanel onError={setError} />}
+      {tab === "settings" && (
+        <>
+          <PushSettings onError={setError} />
+          <SettingsPanel onError={setError} />
+        </>
+      )}
 
       <ul className="staff-list">
         {tab === "orders" &&

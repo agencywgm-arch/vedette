@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { collection } from "@/data/collection";
 import { loadDb, saveDb, type Order } from "@/lib/staff/store";
 import { mailOrderPaid } from "@/lib/email";
+import { sendPush } from "@/lib/staff/push";
 import { verifyWebhook } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
@@ -65,6 +66,16 @@ export async function POST(req: Request) {
   order.note = [`Payé via Stripe (${s.id})`, s.customer_details?.phone ? `Tél. ${s.customer_details.phone}` : ""].filter(Boolean).join(" · ");
   await saveDb(db);
   // Stripe retries a webhook until it gets an answer: confirm by e-mail only once.
-  if (firstTime) await mailOrderPaid(order);
+  if (firstTime) {
+    const n = order.lines.reduce((t, l) => t + l.qty, 0);
+    await Promise.allSettled([
+      mailOrderPaid(order),
+      sendPush({
+        title: `Nouvelle commande · ${order.id}`,
+        body: `${order.customer.name || "Client"} · ${order.total.toFixed(2).replace(".", ",")} € · ${n} article${n > 1 ? "s" : ""}`,
+        tag: order.id,
+      }),
+    ]);
+  }
   return NextResponse.json({ ok: true });
 }

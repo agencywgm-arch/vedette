@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { clientIp } from "@/lib/staff/guard";
+import { sendPush } from "@/lib/staff/push";
 import { clean, loadDb, newId, saveDb, tooMany, validEmail, type ReturnRequest } from "@/lib/staff/store";
 
 export const dynamic = "force-dynamic";
@@ -31,5 +32,6 @@ export async function POST(req: Request) {
   const db = await loadDb();
   db.returns.unshift(r);
   await saveDb(db);
+  await sendPush({ title: `Demande de retour · ${r.id}`, body: `${name} · ${itemName}`, tag: r.id });
   return NextResponse.json({ ok: true, id: r.id });
 }
