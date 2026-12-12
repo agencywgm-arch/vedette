@@ -29,9 +29,55 @@ function keyBytes(b64: string) {
 }
 const when = (iso: string) => new Date(iso).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
 
-async function registration() {
-  return navigator.serviceWorker.register("/staff-sw.js", { scope: "/staff/" }).then(() => navigator.serviceWorker.ready);
+/** Gives up on a step that never answers, so the screen can say which one instead of spinning forever. */
+function limit<T>(work: Promise<T>, ms: number, step: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = window.setTimeout(() => reject(new Error(`L'étape « ${step} » ne répond pas. Ferme l'application, rouvre-la et réessaie.`)), ms);
+    work.then(
+      (v) => {
+        window.clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        window.clearTimeout(t);
+        reject(e);
+      },
+    );
+  });
 }
+
+async function api<T>(path: string, init?: RequestInit): Promise<{ ok: boolean; data: T | null }> {
+  const ctl = new AbortController();
+  const t = window.setTimeout(() => ctl.abort(), 12_000);
+  try {
+    const res = await fetch(path, { cache: "no-store", ...init, signal: ctl.signal });
+    return { ok: res.ok, data: (await res.json().catch(() => null)) as T | null };
+  } catch {
+    return { ok: false, data: null };
+  } finally {
+    window.clearTimeout(t);
+  }
+}
+
+/**
+ * The notification worker. Registered for the whole site and waited for through its own state, not through
+ * `serviceWorker.ready`: that one only answers for pages inside the worker's scope, and Safari on iPhone never
+ * answers for the dashboard (/staff) when the scope is /staff/ — the spinner then ran forever.
+ */
+async function worker(): Promise<ServiceWorkerRegistration> {
+  const old = (await navigator.serviceWorker.getRegistrations()).filter((r) => new URL(r.scope).pathname === "/staff/");
+  await Promise.all(old.map((r) => r.unregister().catch(() => false)));
+  const reg = await navigator.serviceWorker.register("/staff-sw.js", { scope: "/" });
+  if (reg.active) return reg;
+  const w = reg.installing ?? reg.waiting;
+  if (!w) return reg;
+  await new Promise<void>((resolve) => {
+    if (w.state === "activated") return resolve();
+    w.addEventListener("statechange", () => w.state === "activated" && resolve());
+  });
+  return reg;
+}
+const current = async () => (await navigator.serviceWorker.getRegistrations()).find((r) => new URL(r.scope).pathname === "/");
 
 /** Turns phone / computer notifications on for the person using this device. */
 export default function PushSettings({ onError }: { onError: (m: string) => void }) {
@@ -48,18 +94,18 @@ export default function PushSettings({ onError }: { onError: (m: string) => void
     }
     if (isIos() && !isInstalled()) return setState("install");
     try {
-      const info = await fetch("/api/staff/push", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null));
-      setDevices(info?.devices ?? []);
+      const info = await api<{ devices?: Device[] }>("/api/staff/push");
+      setDevices(info.data?.devices ?? []);
       if (Notification.permission === "denied") return setState("denied");
-      const reg = await navigator.serviceWorker.getRegistration("/staff/");
-      const sub = await reg?.pushManager.getSubscription();
+      const reg = await limit(current(), 6000, "lecture de l'appareil");
+      const sub = await limit(Promise.resolve(reg?.pushManager.getSubscription()), 6000, "lecture de l'abonnement");
       if (sub && Notification.permission === "granted") {
         // keeps the server's list in step if it ever lost this device
-        await fetch("/api/staff/push", {
+        await api("/api/staff/push", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ subscription: sub.toJSON(), label: deviceName() }),
-        }).catch(() => {});
+        });
         setState("on");
       } else setState("off");
     } catch {
@@ -82,18 +128,22 @@ export default function PushSettings({ onError }: { onError: (m: string) => void
         setState(perm === "denied" ? "denied" : "off");
         return;
       }
-      const info = (await fetch("/api/staff/push", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))) as { publicKey?: string } | null;
-      if (!info?.publicKey) throw new Error("Le serveur n'a pas répondu.");
-      const reg = await registration();
+      const info = await api<{ publicKey?: string; error?: string }>("/api/staff/push");
+      if (!info.data?.publicKey) throw new Error(info.ok ? "Le serveur n'a pas donné sa clé." : "Le serveur ne répond pas. Vérifie ta connexion et réessaie.");
+      const reg = await limit(worker(), 15_000, "installation du service de notifications");
       const sub =
-        (await reg.pushManager.getSubscription()) ??
-        (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(info.publicKey) as BufferSource }));
-      const res = await fetch("/api/staff/push", {
+        (await limit(reg.pushManager.getSubscription(), 8000, "lecture de l'abonnement")) ??
+        (await limit(
+          reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(info.data.publicKey) as BufferSource }),
+          20_000,
+          "inscription aux notifications",
+        ));
+      const res = await api<{ error?: string }>("/api/staff/push", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ subscription: sub.toJSON(), label: deviceName() }),
       });
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Enregistrement impossible.");
+      if (!res.ok) throw new Error(res.data?.error ?? "Enregistrement impossible. Réessaie.");
       setNote("Activé. Envoie une notification de test pour vérifier.");
       await refresh();
     } catch (e) {
@@ -107,15 +157,15 @@ export default function PushSettings({ onError }: { onError: (m: string) => void
     setBusy(true);
     setNote("");
     try {
-      const reg = await navigator.serviceWorker.getRegistration("/staff/");
-      const sub = await reg?.pushManager.getSubscription();
+      const reg = await limit(current(), 6000, "lecture de l'appareil");
+      const sub = await limit(Promise.resolve(reg?.pushManager.getSubscription()), 6000, "lecture de l'abonnement");
       if (sub) {
-        await fetch("/api/staff/push", {
+        await api("/api/staff/push", {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ endpoint: sub.endpoint }),
-        }).catch(() => {});
-        await sub.unsubscribe();
+        });
+        await sub.unsubscribe().catch(() => false);
       }
       await refresh();
     } finally {
@@ -127,7 +177,7 @@ export default function PushSettings({ onError }: { onError: (m: string) => void
     setBusy(true);
     setNote("");
     try {
-      const r = (await fetch("/api/staff/push/test", { method: "POST" }).then((x) => x.json())) as { sent?: number; failed?: number };
+      const r = (await api<{ sent?: number; failed?: number }>("/api/staff/push/test", { method: "POST" })).data ?? {};
       setNote(
         r.sent
           ? `Notification envoyée à ${r.sent} appareil${r.sent > 1 ? "s" : ""}. Elle doit arriver dans quelques secondes.`
