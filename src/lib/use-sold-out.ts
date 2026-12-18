@@ -25,3 +25,9 @@ export function useSoldOut(): SoldOut {
 export const isSizeGone = (s: SoldOut, id: string, size: string) => !!s[id]?.includes(size);
 export const isItemGone = (s: SoldOut, id: string, sizes: string[]) =>
   sizes.length > 0 && sizes.every((z) => isSizeGone(s, id, z));
+
+/** Available pieces first, then sold-out ones, then the locked ("bientôt") ones. Stable within each group. */
+export function orderByAvailability<T extends { id: string; sizes: string[]; locked?: boolean }>(items: T[], s: SoldOut): T[] {
+  const rank = (i: T) => (i.locked ? 2 : isItemGone(s, i.id, i.sizes) ? 1 : 0);
+  return items.map((it, idx) => ({ it, idx })).sort((a, b) => rank(a.it) - rank(b.it) || a.idx - b.idx).map((x) => x.it);
+}

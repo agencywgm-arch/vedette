@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { selectableItems, thumbFor } from "@/data/collection";
 import { useShopStore } from "@/store/useShopStore";
-import { isItemGone, useSoldOut } from "@/lib/use-sold-out";
+import { isItemGone, orderByAvailability, useSoldOut } from "@/lib/use-sold-out";
 
 export default function ProductRail({
   onStep,
@@ -18,10 +18,10 @@ export default function ProductRail({
   const [soon, setSoon] = useState<string | null>(null);
   const soldOut = useSoldOut();
 
-  const shown =
-    category === "TOUS"
-      ? selectableItems
-      : selectableItems.filter((i) => i.category === category);
+  const shown = orderByAvailability(
+    category === "TOUS" ? selectableItems : selectableItems.filter((i) => i.category === category),
+    soldOut,
+  );
 
   if (shown.length === 0) return null;
 

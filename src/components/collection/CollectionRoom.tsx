@@ -1,5 +1,6 @@
 "use client";
 
+import { orderByAvailability, useSoldOut } from "@/lib/use-sold-out";
 import { prefetchTurntable } from "@/lib/prefetch-video";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -137,6 +138,7 @@ export default function CollectionRoom({ compact }: { compact: boolean }) {
   }, []);
 
   const selectedId = useShopStore((s) => s.selectedId);
+  const soldOut = useSoldOut();
   const select = useShopStore((s) => s.select);
   const hoveredId = useShopStore((s) => s.hoveredId);
   const setHovered = useShopStore((s) => s.setHovered);
@@ -212,7 +214,7 @@ export default function CollectionRoom({ compact }: { compact: boolean }) {
     // skip past them — landing on one would otherwise silently no-op and
     // leave the arrow key stuck, since selectedId never advances. From inside
     // the cabine only pieces that have one are stepped through.
-    const openable = selectableItems.filter((i) => !i.locked && (!onlyCabine || i.cabine));
+    const openable = orderByAvailability(selectableItems, soldOut).filter((i) => !i.locked && (!onlyCabine || i.cabine));
     if (openable.length === 0) return;
     const current = openable.findIndex((i) => i.id === selectedId);
     const next =
@@ -244,7 +246,7 @@ export default function CollectionRoom({ compact }: { compact: boolean }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // `step` closes over the current selection, which is what we want rebound.
-  }, [selectedId, select]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedId, select, soldOut]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Starts exactly where the video left off, then eases into its resting
   // frame one tick later — see the `settled` effect above. Both rects are
