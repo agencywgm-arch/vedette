@@ -210,6 +210,20 @@ export async function loadSettings(): Promise<Settings> {
 }
 export const saveSettings = (settings: Settings) => writeKey("vedette:settings:v1", settings);
 
+/** Prices the team changed from the dashboard, per product id (euros). A piece with no entry keeps its catalogue price. */
+export type PriceOverrides = Record<string, number>;
+export async function loadPrices(): Promise<PriceOverrides> {
+  const saved = await readKey<Record<string, unknown>>("vedette:prices:v1", {});
+  const out: PriceOverrides = {};
+  for (const [id, v] of Object.entries(saved)) {
+    const n = Number(v);
+    if (collection.some((c) => c.id === id) && Number.isFinite(n) && n > 0 && n <= 5000) out[id] = Math.round(n * 100) / 100;
+  }
+  return out;
+}
+export const savePrices = (prices: PriceOverrides) => writeKey("vedette:prices:v1", prices);
+export const priceFor = (item: { id: string; price: number }, o: PriceOverrides) => o[item.id] ?? item.price;
+
 /** The names of the pieces in this basket that are out of stock, or [] when all can be sold. */
 export function soldOutLines(lines: { itemId: string; name: string; size: string }[], stock: Stock): string[] {
   return [...new Set(lines.filter((l) => stock[l.itemId]?.includes(l.size)).map((l) => `${l.name} (${l.size})`))];

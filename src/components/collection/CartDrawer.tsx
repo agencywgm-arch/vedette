@@ -1,5 +1,6 @@
 "use client";
 
+import { usePrices } from "@/lib/use-sold-out";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { collection } from "@/data/collection";
@@ -33,11 +34,12 @@ export default function CartDrawer({ onClose }: { onClose: () => void }) {
     };
   }, []);
 
+  const prices = usePrices();
   const lines = cart.flatMap((l, index) => {
     const item = collection.find((c) => c.id === l.itemId);
     return item ? [{ ...l, index, item }] : [];
   });
-  const total = lines.reduce((t, l) => t + l.item.price, 0);
+  const total = lines.reduce((t, l) => t + (prices[l.item.id] ?? l.item.price), 0);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -107,7 +109,7 @@ export default function CartDrawer({ onClose }: { onClose: () => void }) {
                       {l.color} · {l.size}
                     </small>
                   </span>
-                  <span>{euro(l.item.price)}</span>
+                  <span>{euro((prices[l.item.id] ?? l.item.price))}</span>
                   <button type="button" onClick={() => removeFromCart(l.index)} aria-label="Retirer">
                     ×
                   </button>

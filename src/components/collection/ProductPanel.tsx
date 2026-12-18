@@ -11,7 +11,7 @@ import { useShopStore } from "@/store/useShopStore";
 import CabineViewer from "./CabineViewer";
 import CabineVideo, { CABINE_VIDEO_VERSION } from "./CabineVideo";
 import { prefetchVideo } from "@/lib/prefetch-video";
-import { isItemGone, isSizeGone, useSoldOut } from "@/lib/use-sold-out";
+import { isItemGone, isSizeGone, usePrices, useSoldOut } from "@/lib/use-sold-out";
 import CabineCarry from "./CabineCarry";
 
 // Real-cloth curtain (WebGL). Phones and laptops without WebGL keep the CSS one.
@@ -51,6 +51,7 @@ export default function ProductPanel({
   const [pickedSize, setSize] = useState(item.sizes[1] ?? item.sizes[0] ?? "");
   const [added, setAdded] = useState(false);
   const soldOut = useSoldOut();
+  const prices = usePrices();
   const itemGone = isItemGone(soldOut, item.id, item.sizes);
   // if the size picked is gone, show the first one that is still there
   const size = isSizeGone(soldOut, item.id, pickedSize)
@@ -119,7 +120,7 @@ export default function ProductPanel({
           row, which is most of what makes the sheet short enough there. */}
       <div className="shop-panel-head">
         <h2 className="shop-panel-title">{item.name}</h2>
-        <p className="shop-panel-price">{formatPrice(item.price)}</p>
+        <p className="shop-panel-price">{formatPrice(prices[item.id] ?? item.price)}</p>
       </div>
       <hr className="shop-panel-rule" />
       <p className="shop-panel-desc">{item.description}</p>

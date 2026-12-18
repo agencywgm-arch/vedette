@@ -237,6 +237,7 @@ export default function StaffDashboard() {
         <>
           <PushSettings onError={setError} />
           <SettingsPanel onError={setError} />
+          <PricesPanel onError={setError} />
         </>
       )}
 
@@ -648,6 +649,105 @@ function SettingsPanel({ onError }: { onError: (m: string) => void }) {
           Les commandes déjà passées gardent le montant qu&apos;elles avaient. Un changement s&apos;applique aux
           prochaines commandes.
         </p>
+      </form>
+    </section>
+  );
+}
+
+interface PriceItem { id: string; name: string; category: string; price: number }
+
+/** Change the price of any piece. Applies at once on the shop, the basket and Stripe; past orders keep their price. */
+function PricesPanel({ onError }: { onError: (m: string) => void }) {
+  const [items, setItems] = useState<PriceItem[]>([]);
+  const [prices, setPrices] = useState<Record<string, number>>({});
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    fetch("/api/staff/prices", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { prices?: Record<string, number>; items?: PriceItem[] } | null) => {
+        if (!live || !d) return;
+        setItems(d.items ?? []);
+        setPrices(d.prices ?? {});
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const current = (it: PriceItem) => prices[it.id] ?? it.price;
+  const parse = (v: string) => Number(v.replace(",", "."));
+
+  async function send(it: PriceItem, price: number | null) {
+    setBusy(it.id);
+    try {
+      const res = await fetch("/api/staff/prices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: it.id, price }),
+      });
+      const d = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(d?.error ?? "Enregistrement impossible.");
+      setPrices(d.prices);
+      setDraft((x) => {
+        const rest = { ...x };
+        delete rest[it.id];
+        return rest;
+      });
+      onError("");
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Enregistrement impossible.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (items.length === 0) return null;
+  return (
+    <section className="staff-settings" aria-label="Prix des produits">
+      <form onSubmit={(e) => e.preventDefault()}>
+        <h2>Prix des produits</h2>
+        <p>
+          Change le prix d&apos;une pièce : il s&apos;applique tout de suite sur la boutique, dans le panier et sur la
+          page de paiement Stripe. Les commandes déjà passées gardent leur prix.
+        </p>
+        <ul className="staff-prices">
+          {items.map((it) => {
+            const text = draft[it.id] ?? String(current(it)).replace(".", ",");
+            const n = parse(text);
+            const valid = text.trim() !== "" && Number.isFinite(n) && n > 0 && n <= 5000;
+            const changed = valid && Math.round(n * 100) / 100 !== current(it);
+            return (
+              <li key={it.id}>
+                <div>
+                  <strong>{it.name}</strong>
+                  <small>
+                    {it.category}
+                    {prices[it.id] !== undefined ? ` · prix d'origine ${euro(it.price)}` : ""}
+                  </small>
+                </div>
+                <input
+                  inputMode="decimal"
+                  aria-label={`Prix de ${it.name} en euros`}
+                  value={text}
+                  onChange={(e) => setDraft((x) => ({ ...x, [it.id]: e.target.value }))}
+                  aria-invalid={!valid}
+                />
+                <button type="button" className="is-primary" disabled={!changed || busy === it.id} onClick={() => send(it, n)}>
+                  {busy === it.id ? "…" : "OK"}
+                </button>
+                {prices[it.id] !== undefined && (
+                  <button type="button" disabled={busy === it.id} onClick={() => send(it, null)}>
+                    Rétablir
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </form>
     </section>
   );

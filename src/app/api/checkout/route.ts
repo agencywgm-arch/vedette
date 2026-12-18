@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { clientIp } from "@/lib/staff/guard";
-import { clean, loadDb, loadSettings, loadStock, newId, saveDb, soldOutLines, tooMany, validEmail, type Order } from "@/lib/staff/store";
+import { clean, loadDb, loadPrices, loadSettings, loadStock, newId, saveDb, soldOutLines, tooMany, validEmail, type Order } from "@/lib/staff/store";
 import { buildLines, createCheckoutSession, stripeConfigured } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   const name = clean(body.customer?.name, 80);
   const email = clean(body.customer?.email, 200);
   if (!name || !validEmail(email)) return NextResponse.json({ error: "Nom ou e-mail invalide" }, { status: 400 });
-  const lines = buildLines(body.lines);
+  const lines = buildLines(body.lines, await loadPrices().catch(() => ({})));
   if (!lines) return NextResponse.json({ error: "Panier invalide" }, { status: 400 });
   const gone = soldOutLines(lines, await loadStock().catch(() => ({})));
   if (gone.length)

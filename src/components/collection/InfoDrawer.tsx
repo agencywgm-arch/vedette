@@ -1,5 +1,6 @@
 "use client";
 
+import { usePrices } from "@/lib/use-sold-out";
 import Image from "next/image";
 import { useState } from "react";
 import { createPortal } from "react-dom";
@@ -38,6 +39,7 @@ export default function InfoDrawer({
   const select = useShopStore((s) => s.select);
 
   const needle = q.trim().toLowerCase();
+  const prices = usePrices();
   const results = collection.filter(
     (i) => !i.locked && i.front !== null && (needle === "" || `${i.name} ${i.category}`.toLowerCase().includes(needle)),
   );
@@ -121,7 +123,7 @@ export default function InfoDrawer({
                       <span>
                         <strong>{i.name}</strong>
                         <small>
-                          {i.category} · €{i.price.toFixed(2).replace(".", ",")}
+                          {i.category} · €{(prices[i.id] ?? i.price).toFixed(2).replace(".", ",")}
                         </small>
                       </span>
                     </button>

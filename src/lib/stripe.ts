@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { collection } from "@/data/collection";
-import { clean } from "@/lib/staff/store";
+import { clean, priceFor, type PriceOverrides } from "@/lib/staff/store";
 
 /** Minimal Stripe REST client: one call to create a Checkout Session, no SDK. */
 const API = "https://api.stripe.com/v1";
@@ -15,8 +15,8 @@ export interface CheckoutLine {
   price: number;
 }
 
-/** The catalogue is the only source of prices: the browser sends item ids only. */
-export function buildLines(raw: unknown): CheckoutLine[] | null {
+/** The catalogue (plus the team's overrides) is the only source of prices: the browser sends item ids only. */
+export function buildLines(raw: unknown, prices: PriceOverrides = {}): CheckoutLine[] | null {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 20) return null;
   const lines: CheckoutLine[] = [];
   for (const l of raw as Record<string, unknown>[]) {
@@ -24,7 +24,7 @@ export function buildLines(raw: unknown): CheckoutLine[] | null {
     const size = clean(l.size, 6);
     const color = clean(l.color, 30);
     if (!item || !item.sizes.includes(size)) return null;
-    lines.push({ itemId: item.id, name: item.name, color, size, price: item.price });
+    lines.push({ itemId: item.id, name: item.name, color, size, price: priceFor(item, prices) });
   }
   return lines;
 }

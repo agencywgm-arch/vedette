@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { collection } from "@/data/collection";
-import { loadDb, saveDb, type Order } from "@/lib/staff/store";
+import { loadDb, loadPrices, priceFor, saveDb, type Order } from "@/lib/staff/store";
 import { mailOrderPaid } from "@/lib/email";
 import { sendPush } from "@/lib/staff/push";
 import { verifyWebhook } from "@/lib/stripe";
@@ -41,10 +41,11 @@ export async function POST(req: Request) {
   const db = await loadDb();
   let order = db.orders.find((o) => o.id === id);
   if (!order) {
+    const prices = await loadPrices().catch(() => ({}));
     const lines = (s.metadata?.lines ?? "").split(";").flatMap((raw) => {
       const [itemId, size, color] = raw.split("|");
       const item = collection.find((c) => c.id === itemId);
-      return item ? [{ itemId: item.id, name: item.name, color: color ?? "", size: size ?? "", qty: 1, price: item.price }] : [];
+      return item ? [{ itemId: item.id, name: item.name, color: color ?? "", size: size ?? "", qty: 1, price: priceFor(item, prices) }] : [];
     });
     order = {
       id,

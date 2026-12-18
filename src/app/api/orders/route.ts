@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { collection } from "@/data/collection";
 import { clientIp } from "@/lib/staff/guard";
 import { sendPush } from "@/lib/staff/push";
-import { clean, loadDb, loadSettings, loadStock, newId, saveDb, soldOutLines, tooMany, validEmail, type Order, type OrderLine } from "@/lib/staff/store";
+import { clean, loadDb, loadPrices, priceFor, loadSettings, loadStock, newId, saveDb, soldOutLines, tooMany, validEmail, type Order, type OrderLine } from "@/lib/staff/store";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +25,7 @@ export async function POST(req: Request) {
   if (!Array.isArray(body.lines) || body.lines.length === 0 || body.lines.length > 20)
     return NextResponse.json({ error: "Panier invalide" }, { status: 400 });
 
+  const prices = await loadPrices().catch(() => ({}));
   const lines: OrderLine[] = [];
   for (const l of body.lines as Record<string, unknown>[]) {
     const item = collection.find((c) => c.id === l.itemId && !c.locked);
@@ -33,7 +34,7 @@ export async function POST(req: Request) {
     const qty = Math.min(10, Math.max(1, Math.floor(Number(l.qty ?? 1)) || 1));
     if (!item || !item.sizes.includes(size))
       return NextResponse.json({ error: "Article invalide" }, { status: 400 });
-    lines.push({ itemId: item.id, name: item.name, color, size, qty, price: item.price });
+    lines.push({ itemId: item.id, name: item.name, color, size, qty, price: priceFor(item, prices) });
   }
   const gone = soldOutLines(lines, await loadStock().catch(() => ({})));
   if (gone.length)
