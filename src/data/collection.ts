@@ -412,7 +412,7 @@ export const collection: CollectionItem[] = [
       { id: "sacoche-gauche", label: "Sacoche gauche" },
       { id: "sacoche-droite", label: "Sacoche droite" },
     ],
-    turntable: { mp4: T + "sac-vedette.mp4?v=3", webm: T + "sac-vedette.webm?v=3" },
+    turntable: { mp4: T + "sac-vedette.mp4?v=4", webm: T + "sac-vedette.webm?v=4" },
   },
 ];
 
